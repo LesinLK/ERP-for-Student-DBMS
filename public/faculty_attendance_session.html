@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Session Attendance</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="dashboard-layout">
+    <aside class="sidebar">
+      <div class="brand">
+        <i class="fa-solid fa-clipboard-check"></i>
+        <div>
+          <strong>Session Attendance</strong>
+          <span class="muted" style="color:#cbd5e1;">Faculty workflow</span>
+        </div>
+      </div>
+
+      <div class="sidebar-footer">
+        <a class="btn btn-secondary" href="faculty_dashboard.html" style="text-decoration:none; text-align:center;">Back to Dashboard</a>
+        <button class="btn btn-danger" type="button" onclick="logout()">Logout</button>
+      </div>
+    </aside>
+
+    <main class="content">
+      <div class="topbar">
+        <div>
+          <span class="eyebrow"><i class="fa-solid fa-chalkboard"></i> Attendance Session</span>
+          <h1 id="sessionHeading" style="margin:14px 0 0;">Loading session...</h1>
+        </div>
+        <div class="user-chip" id="facultyChip"></div>
+      </div>
+
+      <section class="panel">
+        <div class="section-title">
+          <h2>Session Details</h2>
+          <span class="badge" id="sessionBadge"></span>
+        </div>
+        <div class="summary-list" id="sessionSummary"></div>
+      </section>
+
+      <section class="table-card" style="margin-top:20px;">
+        <div class="section-title">
+          <h2>Mark Attendance</h2>
+          <div class="btn-row">
+            <span class="badge" id="studentCountBadge"></span>
+            <button class="btn btn-primary" id="submitAttendanceBtn" type="button" onclick="submitSessionAttendance()">Submit Attendance</button>
+          </div>
+        </div>
+        <div id="attendanceMessage" class="message" style="margin-bottom:14px;"></div>
+        <div id="sessionAttendanceControls"></div>
+      </section>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+  <script>
+    const facultySession = requireRole("faculty");
+    const params = new URLSearchParams(window.location.search);
+    const sessionInfo = {
+      facultyId: params.get("facultyId"),
+      department: params.get("department"),
+      section: params.get("section"),
+      semester: params.get("semester"),
+      day: params.get("day"),
+      period: params.get("period"),
+      subject: params.get("subject"),
+      room: params.get("room"),
+      startTime: params.get("startTime"),
+      endTime: params.get("endTime")
+    };
+
+    let sessionStudents = [];
+    let attendanceDraft = new Map();
+    let isSessionSubmitted = false;
+
+    if (facultySession) {
+      document.getElementById("facultyChip").innerHTML = `<i class="fa-solid fa-id-badge"></i> ${escapeHtml(facultySession.facultyId)}`;
+      loadAttendanceSession();
+    }
+
+    async function loadAttendanceSession() {
+      if (!sessionInfo.subject || !sessionInfo.section || !sessionInfo.department) {
+        document.getElementById("sessionAttendanceControls").innerHTML = `<div class="empty-state">Session details are missing from the timetable link.</div>`;
+        return;
+      }
+
+      try {
+        const [students, status] = await Promise.all([
+          getStudents(),
+          getAttendanceSessionStatus({
+            facultyId: sessionInfo.facultyId,
+            department: sessionInfo.department,
+            section: sessionInfo.section,
+            semester: sessionInfo.semester,
+            subjectName: sessionInfo.subject,
+            dayName: sessionInfo.day,
+            periodNumber: Number(sessionInfo.period)
+          })
+        ]);
+
+        sessionStudents = students.filter((student) => (
+          student.department === sessionInfo.department && student.section === sessionInfo.section
+        ));
+        isSessionSubmitted = Boolean(status.submitted);
+        attendanceDraft = new Map(
+          sessionStudents.map((student) => [student.studentId, "absent"])
+        );
+
+        status.entries.forEach((entry) => {
+          attendanceDraft.set(entry.studentId, entry.attendanceStatus === "present" ? "present" : "absent");
+        });
+
+        document.getElementById("sessionHeading").textContent = `${sessionInfo.subject} Attendance`;
+        document.getElementById("sessionBadge").textContent = `${sessionInfo.day} | Period ${sessionInfo.period}`;
+        document.getElementById("studentCountBadge").textContent = isSessionSubmitted
+          ? `${sessionStudents.length} students | Marked`
+          : `${sessionStudents.length} students`;
+        document.getElementById("submitAttendanceBtn").disabled = isSessionSubmitted || !sessionStudents.length;
+
+        document.getElementById("sessionSummary").innerHTML = `
+          <div class="list-item"><strong>Department</strong><span class="muted">${escapeHtml(sessionInfo.department)}</span></div>
+          <div class="list-item"><strong>Section</strong><span class="muted">${escapeHtml(sessionInfo.section)}</span></div>
+          <div class="list-item"><strong>Semester</strong><span class="muted">${escapeHtml(sessionInfo.semester)}</span></div>
+          <div class="list-item"><strong>Time</strong><span class="muted">${escapeHtml(sessionInfo.startTime)} - ${escapeHtml(sessionInfo.endTime)}</span></div>
+          <div class="list-item"><strong>Room</strong><span class="muted">${escapeHtml(sessionInfo.room)}</span></div>
+          <div class="list-item"><strong>Status</strong><span class="muted">${isSessionSubmitted ? "Attendance submitted and locked" : "Students are absent by default until you mark them present and submit"}</span></div>
+        `;
+
+        document.getElementById("sessionAttendanceControls").innerHTML = sessionStudents.length
+          ? sessionStudents.map((student) => {
+              const subjectRecord = student.subjectAttendance.find((item) => item.subjectName === sessionInfo.subject);
+              const statusClass = attendanceDraft.get(student.studentId) === "present" ? "success" : "danger";
+              return `
+                <div class="task-item">
+                  <strong>${escapeHtml(student.name)}</strong>
+                  <span class="muted">
+                    ${escapeHtml(student.studentId)} |
+                    ${subjectRecord ? `${subjectRecord.attendedClasses}/${subjectRecord.totalClasses} classes` : "No subject record"}
+                    ${subjectRecord ? ` | ${subjectRecord.attendancePercent}%` : ""}
+                  </span>
+                  <div class="helper-text" style="margin-top:8px; color:${attendanceDraft.get(student.studentId) === "present" ? "#15803d" : "#b45309"}; font-weight:700;">
+                    ${attendanceDraft.get(student.studentId) === "present" ? "Marked Present" : "Absent by default"}
+                  </div>
+                  <div class="btn-row" style="margin-top:12px;">
+                    <button class="btn btn-${statusClass}" type="button" onclick="setDraftAttendance('${student.studentId}', 'present')" ${isSessionSubmitted ? "disabled" : ""}>Present</button>
+                    <button class="btn btn-${attendanceDraft.get(student.studentId) === "absent" ? "danger" : "secondary"}" type="button" onclick="setDraftAttendance('${student.studentId}', 'absent')" ${isSessionSubmitted ? "disabled" : ""}>Absent</button>
+                  </div>
+                </div>
+              `;
+            }).join("")
+          : `<div class="empty-state">No students found for this session.</div>`;
+
+        if (isSessionSubmitted) {
+          setAttendanceMessage("Attendance has already been submitted for this session and cannot be edited.", "success");
+        } else {
+          setAttendanceMessage("All students are absent by default. Mark the present students, then submit once.", "info");
+        }
+      } catch (error) {
+        document.getElementById("sessionAttendanceControls").innerHTML = `<div class="empty-state">${escapeHtml(error.message)}</div>`;
+        document.getElementById("submitAttendanceBtn").disabled = true;
+      }
+    }
+
+    function setDraftAttendance(studentId, status) {
+      if (isSessionSubmitted) {
+        return;
+      }
+
+      attendanceDraft.set(studentId, status === "present" ? "present" : "absent");
+      renderDraftOnly();
+    }
+
+    function renderDraftOnly() {
+      document.getElementById("sessionAttendanceControls").innerHTML = sessionStudents.length
+        ? sessionStudents.map((student) => {
+            const subjectRecord = student.subjectAttendance.find((item) => item.subjectName === sessionInfo.subject);
+            const currentStatus = attendanceDraft.get(student.studentId) || "absent";
+            return `
+              <div class="task-item">
+                <strong>${escapeHtml(student.name)}</strong>
+                <span class="muted">
+                  ${escapeHtml(student.studentId)} |
+                  ${subjectRecord ? `${subjectRecord.attendedClasses}/${subjectRecord.totalClasses} classes` : "No subject record"}
+                  ${subjectRecord ? ` | ${subjectRecord.attendancePercent}%` : ""}
+                </span>
+                <div class="helper-text" style="margin-top:8px; color:${currentStatus === "present" ? "#15803d" : "#b45309"}; font-weight:700;">
+                  ${currentStatus === "present" ? "Marked Present" : "Absent by default"}
+                </div>
+                <div class="btn-row" style="margin-top:12px;">
+                  <button class="btn btn-${currentStatus === "present" ? "success" : "secondary"}" type="button" onclick="setDraftAttendance('${student.studentId}', 'present')" ${isSessionSubmitted ? "disabled" : ""}>Present</button>
+                  <button class="btn btn-${currentStatus === "absent" ? "danger" : "secondary"}" type="button" onclick="setDraftAttendance('${student.studentId}', 'absent')" ${isSessionSubmitted ? "disabled" : ""}>Absent</button>
+                </div>
+              </div>
+            `;
+          }).join("")
+        : `<div class="empty-state">No students found for this session.</div>`;
+    }
+
+    async function submitSessionAttendance() {
+      if (isSessionSubmitted) {
+        return;
+      }
+
+      try {
+        const submitButton = document.getElementById("submitAttendanceBtn");
+        submitButton.disabled = true;
+
+        const result = await submitAttendanceSession({
+          facultyId: sessionInfo.facultyId,
+          department: sessionInfo.department,
+          section: sessionInfo.section,
+          semester: Number(sessionInfo.semester),
+          subjectName: sessionInfo.subject,
+          dayName: sessionInfo.day,
+          periodNumber: Number(sessionInfo.period),
+          entries: sessionStudents.map((student) => ({
+            studentId: student.studentId,
+            attendanceStatus: attendanceDraft.get(student.studentId) || "absent"
+          }))
+        });
+
+        setAttendanceMessage(result.message, "success");
+        loadAttendanceSession();
+      } catch (error) {
+        setAttendanceMessage(error.message, "error");
+        document.getElementById("submitAttendanceBtn").disabled = false;
+      }
+    }
+
+    function setAttendanceMessage(text, type) {
+      const node = document.getElementById("attendanceMessage");
+      node.textContent = text;
+      node.className = `message ${type}`;
+    }
+  </script>
+</body>
+</html>

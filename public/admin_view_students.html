@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>View Students</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="dashboard-layout">
+    <aside class="sidebar">
+      <div class="brand">
+        <i class="fa-solid fa-user-graduate"></i>
+        <div>
+          <strong>Student Records</strong>
+          <span class="muted" style="color:#cbd5e1;">Admin tools</span>
+        </div>
+      </div>
+      <div class="sidebar-footer">
+        <a class="btn btn-primary" href="admin_add_student.html" style="text-decoration:none; text-align:center;">Add Student</a>
+        <a class="btn btn-secondary" href="admin_dashboard.html" style="text-decoration:none; text-align:center;">Dashboard</a>
+        <button class="btn btn-danger" type="button" onclick="logout()">Logout</button>
+      </div>
+    </aside>
+
+    <main class="content">
+      <div class="topbar">
+        <div>
+          <span class="eyebrow"><i class="fa-solid fa-table"></i> Student Directory</span>
+          <h1 style="margin:14px 0 0;">View and manage students</h1>
+        </div>
+        <div class="user-chip" id="adminChip"></div>
+      </div>
+
+      <section class="table-card">
+        <div class="section-title">
+          <h2>All Students</h2>
+          <div class="inline-stats" id="stats"></div>
+        </div>
+        <div id="tableWrap"></div>
+      </section>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+  <script>
+    const session = requireRole("admin");
+    if (session) {
+      document.getElementById("adminChip").innerHTML = `<i class="fa-solid fa-user-shield"></i> ${escapeHtml(session.name)}`;
+      renderStudents();
+    }
+
+    async function renderStudents() {
+      try {
+        const students = await getStudents();
+        const pendingFees = students.filter((student) => student.feesPaid < student.totalFees).length;
+        document.getElementById("stats").innerHTML = `
+          <span>Total: ${students.length}</span>
+          <span>Pending Fees: ${pendingFees}</span>
+        `;
+
+        if (!students.length) {
+          document.getElementById("tableWrap").innerHTML = `<div class="empty-state">No student records available.</div>`;
+          return;
+        }
+
+        document.getElementById("tableWrap").innerHTML = `
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Name</th>
+                <th>Department</th>
+                <th>Section</th>
+                <th>Semester</th>
+                <th>Attendance</th>
+                <th>Fees</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${students.map((student) => `
+                <tr>
+                  <td>${escapeHtml(student.studentId)}</td>
+                  <td>${escapeHtml(student.name)}</td>
+                  <td>${escapeHtml(student.department)}</td>
+                  <td>${escapeHtml(student.section)}</td>
+                  <td>${escapeHtml(student.semester)}</td>
+                  <td>${student.attendance}%</td>
+                  <td>${formatCurrency(student.totalFees - student.feesPaid)} pending</td>
+                  <td>
+                    <div class="table-actions">
+                      <button class="btn btn-secondary" type="button" onclick="editStudent('${student.studentId}')">Edit Profile</button>
+                      <button class="btn btn-secondary" type="button" onclick="editAttendance('${student.studentId}')">Set Attendance</button>
+                      <button class="btn btn-secondary" type="button" onclick="editFees('${student.studentId}')">Edit Fees</button>
+                      <button class="btn btn-danger" type="button" onclick="removeStudent('${student.studentId}', '${escapeHtml(student.name)}')">Delete</button>
+                    </div>
+                  </td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>
+        `;
+      } catch (error) {
+        document.getElementById("tableWrap").innerHTML = `<div class="empty-state">${escapeHtml(error.message)}</div>`;
+      }
+    }
+
+    function editStudent(studentId) {
+      window.location.href = `admin_add_student.html?studentId=${encodeURIComponent(studentId)}`;
+    }
+
+    async function editAttendance(studentId) {
+      try {
+        const student = await getStudentById(studentId);
+        const value = prompt(`Enter attendance percentage for ${student.name}`, student.attendance);
+        if (value === null) {
+          return;
+        }
+
+        const attendance = Number(value);
+        if (!Number.isFinite(attendance) || attendance < 0 || attendance > 100) {
+          alert("Attendance must be between 0 and 100.");
+          return;
+        }
+
+        await updateStudentRecord(studentId, buildStudentPayload(student, { attendance }));
+        renderStudents();
+      } catch (error) {
+        alert(error.message);
+      }
+    }
+
+    async function editFees(studentId) {
+      try {
+        const student = await getStudentById(studentId);
+        const totalValue = prompt(`Enter total fees for ${student.name}`, student.totalFees);
+        if (totalValue === null) {
+          return;
+        }
+
+        const paidValue = prompt(`Enter fees paid for ${student.name}`, student.feesPaid);
+        if (paidValue === null) {
+          return;
+        }
+
+        const totalFees = Number(totalValue);
+        const feesPaid = Number(paidValue);
+
+        if (!Number.isFinite(totalFees) || totalFees < 0) {
+          alert("Total fees must be a valid non-negative amount.");
+          return;
+        }
+
+        if (!Number.isFinite(feesPaid) || feesPaid < 0 || feesPaid > totalFees) {
+          alert("Fees paid must be a valid non-negative amount and cannot exceed total fees.");
+          return;
+        }
+
+        await updateStudentRecord(studentId, buildStudentPayload(student, { totalFees, feesPaid }));
+        renderStudents();
+      } catch (error) {
+        alert(error.message);
+      }
+    }
+
+    function buildStudentPayload(student, overrides = {}) {
+      return {
+        name: student.name,
+        department: student.department,
+        section: student.section,
+        semester: Number(student.semester),
+        email: student.email,
+        phone: student.phone,
+        attendance: Number(student.attendance),
+        averageMarks: Number(student.averageMarks),
+        feesPaid: Number(student.feesPaid),
+        totalFees: Number(student.totalFees),
+        notes: student.notes || "",
+        ...overrides
+      };
+    }
+
+    async function removeStudent(studentId, name) {
+      if (!confirm(`Delete ${name} from the portal?`)) {
+        return;
+      }
+      await deleteStudentRecord(studentId);
+      renderStudents();
+    }
+  </script>
+</body>
+</html>

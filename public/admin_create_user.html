@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Create User</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="auth-body">
+  <main class="login-shell">
+    <section class="login-card" style="width:min(680px,100%);">
+      <span class="eyebrow"><i class="fa-solid fa-user-gear"></i> Account Setup</span>
+      <h1>Create portal users</h1>
+      <p>Create working credentials and link them to real student or faculty records already stored in MySQL.</p>
+
+      <form class="form-grid" id="userForm">
+        <div class="input-group">
+          <label for="name">Display Name</label>
+          <input id="name" type="text" required>
+        </div>
+        <div class="input-group">
+          <label for="username">Username</label>
+          <input id="username" type="text" required>
+        </div>
+        <div class="input-group">
+          <label for="password">Password</label>
+          <input id="password" type="password" required>
+        </div>
+        <div class="input-group">
+          <label for="role">Role</label>
+          <select id="role" required>
+            <option value="">Select role</option>
+            <option value="student">Student</option>
+            <option value="faculty">Faculty</option>
+            <option value="parent">Parent</option>
+            <option value="admin">Admin</option>
+          </select>
+        </div>
+        <div class="input-group">
+          <label for="studentLink">Student Link</label>
+          <select id="studentLink">
+            <option value="">No linked student</option>
+          </select>
+        </div>
+        <div class="input-group">
+          <label for="facultyLink">Faculty Link</label>
+          <select id="facultyLink">
+            <option value="">No linked faculty</option>
+          </select>
+        </div>
+
+        <div class="btn-row">
+          <button class="btn btn-primary" type="submit">Create User</button>
+          <a class="btn btn-secondary" href="admin_dashboard.html" style="text-decoration:none;">Back</a>
+        </div>
+        <div id="message" class="message"></div>
+      </form>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+  <script>
+    requireRole("admin");
+    populateOptions();
+
+    document.getElementById("role").addEventListener("change", updateRoleHints);
+    updateRoleHints();
+
+    document.getElementById("userForm").addEventListener("submit", async function (event) {
+      event.preventDefault();
+
+      const role = document.getElementById("role").value;
+      const linkedStudentId = document.getElementById("studentLink").value;
+      const facultyId = document.getElementById("facultyLink").value;
+      const name = document.getElementById("name").value.trim();
+
+      if ((role === "student" || role === "parent") && !linkedStudentId) {
+        setMessage("Please link a student record for student and parent accounts.", "error");
+        return;
+      }
+
+      if (role === "faculty" && !facultyId) {
+        setMessage("Please link an existing faculty record for faculty accounts.", "error");
+        return;
+      }
+
+      try {
+        await createUserRecord({
+          username: document.getElementById("username").value.trim(),
+          password: document.getElementById("password").value,
+          role,
+          name,
+          studentId: role === "student" ? linkedStudentId : null,
+          linkedStudentId: role === "parent" ? linkedStudentId : null,
+          facultyId: role === "faculty" ? facultyId : null
+        });
+
+        this.reset();
+        updateRoleHints();
+        setMessage("User created successfully.", "success");
+      } catch (error) {
+        setMessage(error.message, "error");
+      }
+    });
+
+    async function populateOptions() {
+      const [students, faculty] = await Promise.all([getStudents(), getFaculty()]);
+
+      document.getElementById("studentLink").insertAdjacentHTML(
+        "beforeend",
+        students.map((student) => `<option value="${escapeHtml(student.studentId)}">${escapeHtml(student.studentId)} - ${escapeHtml(student.name)}</option>`).join("")
+      );
+
+      document.getElementById("facultyLink").insertAdjacentHTML(
+        "beforeend",
+        faculty.map((member) => `<option value="${escapeHtml(member.facultyId)}">${escapeHtml(member.facultyId)} - ${escapeHtml(member.name)}</option>`).join("")
+      );
+    }
+
+    function updateRoleHints() {
+      const role = document.getElementById("role").value;
+      document.getElementById("studentLink").disabled = !(role === "student" || role === "parent");
+      document.getElementById("facultyLink").disabled = role !== "faculty";
+    }
+
+    function setMessage(text, type) {
+      const message = document.getElementById("message");
+      message.textContent = text;
+      message.className = `message ${type}`;
+    }
+  </script>
+</body>
+</html>

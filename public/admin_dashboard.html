@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin Dashboard</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="dashboard-layout">
+    <aside class="sidebar">
+      <div class="brand">
+        <i class="fa-solid fa-layer-group fa-lg"></i>
+        <div>
+          <strong>ERP Admin</strong>
+          <span class="muted" style="color:#cbd5e1;">Operations console</span>
+        </div>
+      </div>
+
+      <div class="nav-links">
+        <button class="nav-link active" data-section="overview"><i class="fa-solid fa-chart-pie"></i> Dashboard</button>
+        <button class="nav-link" data-section="students"><i class="fa-solid fa-user-graduate"></i> Students</button>
+        <button class="nav-link" data-section="faculty"><i class="fa-solid fa-chalkboard-user"></i> Faculty</button>
+        <button class="nav-link" data-section="timetable"><i class="fa-solid fa-calendar-days"></i> Timetable</button>
+      </div>
+
+      <div class="sidebar-footer">
+        <a class="btn btn-primary" href="admin_add_student.html" style="text-decoration:none; text-align:center;">Add Student</a>
+        <a class="btn btn-secondary" href="admin_view_students.html" style="text-decoration:none; text-align:center;">View Students</a>
+        <a class="btn btn-secondary" href="admin_academic_calendar.html" style="text-decoration:none; text-align:center;">Academic Calendar</a>
+        <a class="btn btn-secondary" href="admin_departments.html" style="text-decoration:none; text-align:center;">Departments</a>
+        <a class="btn btn-secondary" href="admin_manage_faculty.html" style="text-decoration:none; text-align:center;">Manage Faculty</a>
+        <a class="btn btn-secondary" href="admin_create_user.html" style="text-decoration:none; text-align:center;">Create User</a>
+        <button class="btn btn-danger" type="button" onclick="logout()">Logout</button>
+      </div>
+    </aside>
+
+    <main class="content">
+      <div class="topbar">
+        <div>
+          <span class="eyebrow"><i class="fa-solid fa-sliders"></i> Control Center</span>
+          <h1 style="margin:14px 0 0;">Admin Dashboard</h1>
+        </div>
+        <div class="user-chip" id="adminChip"></div>
+      </div>
+
+      <section id="overviewSection">
+        <div class="metrics" id="metricCards"></div>
+        <div class="section-grid">
+          <div class="table-card">
+            <div class="section-title">
+              <h2>Recent Students</h2>
+              <span class="badge" id="studentCountBadge"></span>
+            </div>
+            <div id="studentTableWrap"></div>
+          </div>
+          <div class="panel">
+            <div class="section-title">
+              <h2>Quick Actions</h2>
+            </div>
+            <div class="task-list">
+              <div class="task-item">
+                <strong>Add student records</strong>
+                <span class="muted">Create a new student entry and store it directly in MySQL.</span>
+                <a class="btn btn-primary" href="admin_add_student.html" style="text-decoration:none; display:inline-block; margin-top:12px;">Open Form</a>
+              </div>
+              <div class="task-item">
+                <strong>Manage faculty data</strong>
+                <span class="muted">Add, edit, and remove faculty profiles with department and subject details.</span>
+                <a class="btn btn-secondary" href="admin_manage_faculty.html" style="text-decoration:none; display:inline-block; margin-top:12px;">Faculty Panel</a>
+              </div>
+              <div class="task-item highlight">
+                <strong>Department timetable view</strong>
+                <span class="muted">Review faculty grouped by department and inspect timetable clarity before clashes happen.</span>
+                <a class="btn btn-secondary" href="admin_departments.html" style="text-decoration:none; display:inline-block; margin-top:12px;">Open Departments</a>
+              </div>
+              <div class="task-item">
+                <strong>Academic calendar planning</strong>
+                <span class="muted">Open the yearly academic calendar with holidays, exam windows, campus events, and a five-day work week.</span>
+                <a class="btn btn-secondary" href="admin_academic_calendar.html" style="text-decoration:none; display:inline-block; margin-top:12px;">Open Calendar</a>
+              </div>
+              <div class="task-item">
+                <strong>Create role accounts</strong>
+                <span class="muted">Link logins to students, parents, and faculty records for real access control.</span>
+                <a class="btn btn-secondary" href="admin_create_user.html" style="text-decoration:none; display:inline-block; margin-top:12px;">Create User</a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="studentsSection" class="hidden">
+        <div class="table-card">
+          <div class="section-title">
+            <h2>Student Directory</h2>
+            <div class="inline-stats" id="studentDirectoryStats"></div>
+          </div>
+          <div id="studentDirectory"></div>
+        </div>
+      </section>
+
+      <section id="facultySection" class="hidden">
+        <div class="table-card">
+          <div class="section-title">
+            <h2>Faculty Directory</h2>
+            <div class="inline-stats" id="facultyDirectoryStats"></div>
+          </div>
+          <div id="facultyDirectory"></div>
+        </div>
+      </section>
+
+      <section id="timetableSection" class="hidden">
+        <div class="table-card">
+          <div class="section-title">
+            <h2>Faculty Timetables</h2>
+            <span class="badge">Select faculty</span>
+          </div>
+          <div id="facultyTimetableButtons" class="inline-stats" style="margin-bottom:18px;"></div>
+          <div id="timetableWrap"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+  <script>
+    const adminSession = requireRole("admin");
+
+    if (adminSession) {
+      document.getElementById("adminChip").innerHTML = `<i class="fa-solid fa-user-shield"></i> ${escapeHtml(adminSession.name)}`;
+      bindAdminNavigation();
+      loadAdminDashboard();
+    }
+
+    function bindAdminNavigation() {
+      document.querySelectorAll(".nav-link").forEach((button) => {
+        button.addEventListener("click", function () {
+          document.querySelectorAll(".nav-link").forEach((entry) => entry.classList.remove("active"));
+          this.classList.add("active");
+
+          const sectionMap = {
+            overview: "overviewSection",
+            students: "studentsSection",
+            faculty: "facultySection",
+            timetable: "timetableSection"
+          };
+
+          Object.values(sectionMap).forEach((id) => document.getElementById(id).classList.add("hidden"));
+          document.getElementById(sectionMap[this.dataset.section]).classList.remove("hidden");
+        });
+      });
+    }
+
+    async function loadAdminDashboard() {
+      try {
+        const [students, faculty, timetable] = await Promise.all([
+          getStudents(),
+          getFaculty(),
+          getAllTimetables()
+        ]);
+
+        renderMetrics(students, faculty, timetable);
+        renderStudents(students);
+        renderFaculty(faculty);
+        renderTimetable(faculty, timetable);
+      } catch (error) {
+        alert(error.message);
+      }
+    }
+
+    function renderMetrics(students, faculty, timetable) {
+      const outstandingFees = students.reduce((sum, student) => sum + (student.totalFees - student.feesPaid), 0);
+      document.getElementById("metricCards").innerHTML = [
+        { icon: "fa-user-graduate", label: "Students", value: students.length },
+        { icon: "fa-chalkboard-user", label: "Faculty", value: faculty.length },
+        { icon: "fa-calendar-days", label: "Timetable Slots", value: timetable.length },
+        { icon: "fa-wallet", label: "Pending Fees", value: formatCurrency(outstandingFees) }
+      ].map((item) => `
+        <div class="metric-card">
+          <i class="fa-solid ${item.icon}"></i>
+          <span class="value">${item.value}</span>
+          <span class="muted">${item.label}</span>
+        </div>
+      `).join("");
+    }
+
+    function renderStudents(students) {
+      document.getElementById("studentCountBadge").textContent = `${students.length} active students`;
+      const departmentCounts = students.reduce((map, student) => {
+        map[student.department] = (map[student.department] || 0) + 1;
+        return map;
+      }, {});
+
+      document.getElementById("studentDirectoryStats").innerHTML = Object.entries(departmentCounts)
+        .map(([department, count]) => `<span>${escapeHtml(department)}: ${count}</span>`)
+        .join("");
+
+      const rows = students.map((student) => `
+        <tr>
+          <td>${escapeHtml(student.studentId)}</td>
+          <td>${escapeHtml(student.name)}</td>
+          <td>${escapeHtml(student.department)}</td>
+          <td>${escapeHtml(student.semester)}</td>
+          <td>${student.attendance}%</td>
+          <td>${formatCurrency(student.totalFees - student.feesPaid)} pending</td>
+        </tr>
+      `).join("");
+
+      const table = `
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Name</th>
+              <th>Department</th>
+              <th>Semester</th>
+              <th>Attendance</th>
+              <th>Fees</th>
+            </tr>
+          </thead>
+          <tbody>${rows}</tbody>
+        </table>
+      `;
+
+      document.getElementById("studentTableWrap").innerHTML = table;
+      document.getElementById("studentDirectory").innerHTML = table;
+    }
+
+    function renderFaculty(faculty) {
+      const departmentCounts = faculty.reduce((map, member) => {
+        map[member.department] = (map[member.department] || 0) + 1;
+        return map;
+      }, {});
+
+      document.getElementById("facultyDirectoryStats").innerHTML = Object.entries(departmentCounts)
+        .map(([department, count]) => `<span>${escapeHtml(department)}: ${count}</span>`)
+        .join("");
+
+      document.getElementById("facultyDirectory").innerHTML = faculty.length ? `
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Name</th>
+              <th>Department</th>
+              <th>Designation</th>
+              <th>Email</th>
+              <th>Subjects</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${faculty.map((member) => `
+              <tr>
+                <td>${escapeHtml(member.facultyId)}</td>
+                <td>${escapeHtml(member.name)}</td>
+                <td>${escapeHtml(member.department)}</td>
+                <td>${escapeHtml(member.designation)}</td>
+                <td>${escapeHtml(member.email)}</td>
+                <td>${escapeHtml(member.subjects.join(", "))}</td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
+      ` : `<div class="empty-state">No faculty records available.</div>`;
+    }
+
+    function renderTimetable(faculty, entries) {
+      const buttonWrap = document.getElementById("facultyTimetableButtons");
+      const timetableWrap = document.getElementById("timetableWrap");
+
+      if (!faculty.length) {
+        buttonWrap.innerHTML = "";
+        timetableWrap.innerHTML = `<div class="empty-state">No faculty records available.</div>`;
+        return;
+      }
+
+      buttonWrap.innerHTML = faculty.map((member, index) => `
+        <button
+          class="btn ${index === 0 ? "btn-primary" : "btn-secondary"}"
+          type="button"
+          data-faculty-button="${escapeHtml(member.facultyId)}"
+          onclick="showFacultyTimetable('${member.facultyId}')"
+        >
+          ${escapeHtml(member.name)}
+        </button>
+      `).join("");
+
+      window.adminTimetableEntries = entries;
+      window.adminFacultyList = faculty;
+      showFacultyTimetable(faculty[0].facultyId);
+    }
+
+    function showFacultyTimetable(facultyId) {
+      const faculty = (window.adminFacultyList || []).find((member) => String(member.facultyId) === String(facultyId));
+      const entries = (window.adminTimetableEntries || []).filter((entry) => String(entry.faculty_id) === String(facultyId));
+
+      document.querySelectorAll("[data-faculty-button]").forEach((button) => {
+        button.className = `btn ${button.dataset.facultyButton === String(facultyId) ? "btn-primary" : "btn-secondary"}`;
+      });
+
+      document.getElementById("timetableWrap").innerHTML = `
+        <div class="task-item" style="margin-bottom:18px;">
+          <strong>${escapeHtml(faculty ? faculty.name : facultyId)}</strong>
+          <span class="muted">${escapeHtml(faculty ? faculty.department : "")} | ${escapeHtml(faculty ? faculty.designation : "")}</span>
+        </div>
+        ${entries.length ? `
+          <table>
+            <thead>
+              <tr>
+                <th>Day</th>
+                <th>Time</th>
+                <th>Department</th>
+                <th>Semester</th>
+                <th>Subject</th>
+                <th>Room</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${entries.map((entry) => `
+                <tr>
+                  <td>${escapeHtml(entry.day_name)}</td>
+                  <td>${escapeHtml(entry.start_time)} - ${escapeHtml(entry.end_time)}</td>
+                  <td>${escapeHtml(entry.department)}</td>
+                  <td>${escapeHtml(entry.semester)}</td>
+                  <td>${escapeHtml(entry.subject_name)}</td>
+                  <td>${escapeHtml(entry.room_number)}</td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>
+        ` : `<div class="empty-state">No timetable has been assigned for this faculty member.</div>`}
+      `;
+    }
+  </script>
+</body>
+</html>

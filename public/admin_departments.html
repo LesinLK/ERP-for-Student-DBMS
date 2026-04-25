@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Departments</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="dashboard-layout">
+    <aside class="sidebar">
+      <div class="brand">
+        <i class="fa-solid fa-building-columns"></i>
+        <div>
+          <strong>Departments</strong>
+          <span class="muted" style="color:#cbd5e1;">Admin planner</span>
+        </div>
+      </div>
+
+      <div class="sidebar-footer">
+        <a class="btn btn-secondary" href="admin_dashboard.html" style="text-decoration:none; text-align:center;">Dashboard</a>
+        <a class="btn btn-secondary" href="admin_academic_calendar.html" style="text-decoration:none; text-align:center;">Academic Calendar</a>
+        <a class="btn btn-secondary" href="admin_manage_faculty.html" style="text-decoration:none; text-align:center;">Manage Faculty</a>
+        <a class="btn btn-secondary" href="admin_create_user.html" style="text-decoration:none; text-align:center;">Create User</a>
+        <button class="btn btn-danger" type="button" onclick="logout()">Logout</button>
+      </div>
+    </aside>
+
+    <main class="content">
+      <div class="topbar">
+        <div>
+          <span class="eyebrow"><i class="fa-solid fa-sitemap"></i> Department View</span>
+          <h1 style="margin:14px 0 0;">Department-wise faculty and timetable</h1>
+        </div>
+        <div class="user-chip" id="adminChip"></div>
+      </div>
+
+      <section class="panel" style="margin-bottom:20px;">
+        <div class="section-title">
+          <h2>Department Selector</h2>
+          <button class="btn btn-primary" type="button" onclick="addDepartment()">Add Department</button>
+        </div>
+        <p class="muted" style="margin:0 0 16px;">Choose a department button to open its faculty list, clash monitor, and timetable. Add a department first if you want to plan structure before assigning faculty.</p>
+        <div id="departmentButtons" class="inline-stats"></div>
+      </section>
+
+      <section id="departmentDetails"></section>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+  <script>
+    const adminSession = requireRole("admin");
+    const DEPARTMENT_STORAGE_KEY = "erpDepartmentCatalog";
+    let pageFaculty = [];
+    let pageTimetable = [];
+    let pageDepartments = [];
+    let activeDepartment = null;
+
+    if (adminSession) {
+      document.getElementById("adminChip").innerHTML = `<i class="fa-solid fa-user-shield"></i> ${escapeHtml(adminSession.name)}`;
+      loadDepartments();
+    }
+
+    async function loadDepartments() {
+      try {
+        const [faculty, timetable] = await Promise.all([getFaculty(), getAllTimetables()]);
+        pageFaculty = faculty;
+        pageTimetable = timetable;
+        pageDepartments = buildDepartmentList(faculty, timetable);
+        renderDepartmentButtons();
+        showDepartment(null);
+      } catch (error) {
+        document.getElementById("departmentDetails").innerHTML = `<div class="empty-state">${escapeHtml(error.message)}</div>`;
+      }
+    }
+
+    function buildDepartmentList(faculty, timetable) {
+      const baseDepartments = ["CSE", "ECE", "EEE", "MECH", "MBA"];
+      const storedDepartments = getStoredDepartments();
+      return [...new Set([...baseDepartments, ...storedDepartments, ...faculty.map((member) => member.department), ...timetable.map((entry) => entry.department)].filter(Boolean))];
+    }
+
+    function renderDepartmentButtons() {
+      const wrap = document.getElementById("departmentButtons");
+      wrap.innerHTML = pageDepartments.length
+        ? pageDepartments.map((department) => `
+            <button
+              class="btn ${department === activeDepartment ? "btn-primary" : "btn-secondary"}"
+              type="button"
+              data-department="${escapeHtml(department)}"
+            >
+              ${escapeHtml(department)}
+            </button>
+          `).join("")
+        : `<div class="empty-state">No departments available yet.</div>`;
+
+      wrap.querySelectorAll("[data-department]").forEach((button) => {
+        button.addEventListener("click", () => {
+          showDepartment(button.dataset.department);
+        });
+      });
+    }
+
+    function showDepartment(department) {
+      activeDepartment = department;
+      renderDepartmentButtons();
+
+      if (!department) {
+        document.getElementById("departmentDetails").innerHTML = `
+          <div class="empty-state">
+            Select a department button above to view its faculty list, clash monitor, and timetable.
+          </div>
+        `;
+        return;
+      }
+
+      const departmentFaculty = pageFaculty.filter((member) => member.department === department);
+      const departmentSlots = pageTimetable.filter((entry) => entry.department === department);
+      const clashes = detectClashes(departmentSlots);
+
+      document.getElementById("departmentDetails").innerHTML = `
+        <section class="table-card">
+          <div class="section-title">
+            <h2>${escapeHtml(department)} Department</h2>
+            <div class="inline-stats">
+              <span>Faculty: ${departmentFaculty.length}</span>
+              <span>Slots: ${departmentSlots.length}</span>
+              <span>${clashes.length ? `Clashes: ${clashes.length}` : "No clashes detected"}</span>
+            </div>
+          </div>
+
+          <div class="section-grid">
+            <div class="panel">
+              <div class="section-title">
+                <h3>Faculty</h3>
+              </div>
+              ${departmentFaculty.length ? `
+                <div class="split-list">
+                  ${departmentFaculty.map((member) => `
+                    <div class="list-item">
+                      <strong>${escapeHtml(member.name)}</strong>
+                      <span class="muted">${escapeHtml(member.designation)} | ${escapeHtml(member.email)}</span>
+                      <div class="helper-text" style="margin-top:8px;">Subjects: ${escapeHtml(member.subjects.join(", ") || "Not assigned")}</div>
+                    </div>
+                  `).join("")}
+                </div>
+              ` : `
+                <div class="empty-state">
+                  No faculty assigned to ${escapeHtml(department)} yet.
+                  <div style="margin-top:12px;">
+                    <a class="btn btn-secondary" href="admin_manage_faculty.html" style="text-decoration:none; display:inline-block;">Add Faculty</a>
+                  </div>
+                </div>
+              `}
+            </div>
+
+            <div class="panel">
+              <div class="section-title">
+                <h3>Clash Monitor</h3>
+              </div>
+              ${clashes.length ? `
+                <div class="notice-list">
+                  ${clashes.map((clash) => `
+                    <div class="notice-item highlight">
+                      <strong>${escapeHtml(clash.title)}</strong>
+                      <span class="muted">${escapeHtml(clash.message)}</span>
+                    </div>
+                  `).join("")}
+                </div>
+              ` : `
+                <div class="empty-state">No faculty or room clashes detected in the current ${escapeHtml(department)} timetable.</div>
+              `}
+            </div>
+          </div>
+
+          <div class="table-card" style="margin-top:18px; padding:0; box-shadow:none; border:none; background:transparent;">
+            <div class="section-title" style="padding:0 0 4px;">
+              <h3>${escapeHtml(department)} Timetable</h3>
+            </div>
+            ${departmentSlots.length ? `
+              <table>
+                <thead>
+                  <tr>
+                    <th>Faculty</th>
+                    <th>Day</th>
+                    <th>Time</th>
+                    <th>Semester</th>
+                    <th>Subject</th>
+                    <th>Room</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${departmentSlots.map((slot) => `
+                    <tr>
+                      <td>${escapeHtml(resolveFacultyName(slot.faculty_id, pageFaculty))}</td>
+                      <td>${escapeHtml(slot.day_name)}</td>
+                      <td>${escapeHtml(slot.start_time)} - ${escapeHtml(slot.end_time)}</td>
+                      <td>${escapeHtml(slot.semester)}</td>
+                      <td>${escapeHtml(slot.subject_name)}</td>
+                      <td>${escapeHtml(slot.room_number)}</td>
+                    </tr>
+                  `).join("")}
+                </tbody>
+              </table>
+            ` : `<div class="empty-state">No timetable rows available for ${escapeHtml(department)}.</div>`}
+          </div>
+        </section>
+      `;
+    }
+
+    function addDepartment() {
+      const value = prompt("Enter new department name");
+      if (!value) {
+        return;
+      }
+
+      const department = value.trim().toUpperCase();
+      if (!department) {
+        return;
+      }
+
+      if (!pageDepartments.includes(department)) {
+        const nextDepartments = [...getStoredDepartments(), department];
+        localStorage.setItem(DEPARTMENT_STORAGE_KEY, JSON.stringify([...new Set(nextDepartments)]));
+        pageDepartments = buildDepartmentList(pageFaculty, pageTimetable);
+      }
+
+      showDepartment(department);
+    }
+
+    function getStoredDepartments() {
+      const raw = localStorage.getItem(DEPARTMENT_STORAGE_KEY);
+      if (!raw) {
+        return [];
+      }
+
+      try {
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed : [];
+      } catch (error) {
+        return [];
+      }
+    }
+
+    function resolveFacultyName(facultyId, faculty) {
+      const match = faculty.find((member) => String(member.facultyId) === String(facultyId));
+      return match ? match.name : facultyId;
+    }
+
+    function detectClashes(entries) {
+      const clashes = [];
+      const facultyMap = new Map();
+      const roomMap = new Map();
+
+      entries.forEach((entry) => {
+        const slotKey = `${entry.day_name}|${entry.start_time}|${entry.end_time}`;
+        const facultyKey = `${entry.faculty_id}|${slotKey}`;
+        const roomKey = `${entry.room_number}|${slotKey}`;
+
+        if (facultyMap.has(facultyKey)) {
+          clashes.push({
+            title: "Faculty overlap",
+            message: `Faculty ${entry.faculty_id} is assigned to more than one class on ${entry.day_name} at ${entry.start_time}-${entry.end_time}.`
+          });
+        } else {
+          facultyMap.set(facultyKey, true);
+        }
+
+        if (roomMap.has(roomKey)) {
+          clashes.push({
+            title: "Room overlap",
+            message: `Room ${entry.room_number} is booked more than once on ${entry.day_name} at ${entry.start_time}-${entry.end_time}.`
+          });
+        } else {
+          roomMap.set(roomKey, true);
+        }
+      });
+
+      return clashes;
+    }
+  </script>
+</body>
+</html>

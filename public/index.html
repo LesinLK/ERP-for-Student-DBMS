@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Educational ERP Portal</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="landing-body">
+  <main class="landing-shell">
+    <section class="landing-frame">
+      <div class="landing-visual">
+        <div class="landing-visual-top">
+          <span class="eyebrow"><i class="fa-solid fa-graduation-cap"></i> University ERP</span>
+          <span class="landing-site">www.universityerp.edu</span>
+        </div>
+        <div class="landing-visual-copy">
+          <h1>University Management Portal</h1>
+          <p>Unified access for students, faculty, parents, and administrators.</p>
+        </div>
+        <div class="landing-visual-art">
+          <img src="assets/university-hero.jpeg" alt="University portal illustration">
+        </div>
+      </div>
+
+      <aside class="landing-access">
+        <div class="landing-access-head">
+          <div class="landing-access-logo">
+            <i class="fa-solid fa-book-open-reader"></i>
+          </div>
+          <h2>Choose Login Access</h2>
+          <p>Open the right workspace for your role in the academic system.</p>
+        </div>
+
+        <div class="landing-login-buttons">
+          <a class="landing-login-btn" href="student_login.html">
+            <span class="landing-login-icon"><i class="fa-solid fa-user-graduate"></i></span>
+            <span>
+              <strong>Student Login</strong>
+              <small>Attendance, marks, fees, timetable</small>
+            </span>
+            <i class="fa-solid fa-arrow-right"></i>
+          </a>
+
+          <a class="landing-login-btn" href="faculty_login.html">
+            <span class="landing-login-icon"><i class="fa-solid fa-chalkboard-user"></i></span>
+            <span>
+              <strong>Faculty Login</strong>
+              <small>Sessions, assessments, classroom work</small>
+            </span>
+            <i class="fa-solid fa-arrow-right"></i>
+          </a>
+
+          <a class="landing-login-btn" href="parent_login.html">
+            <span class="landing-login-icon"><i class="fa-solid fa-people-roof"></i></span>
+            <span>
+              <strong>Parent Login</strong>
+              <small>Student progress, attendance, notices</small>
+            </span>
+            <i class="fa-solid fa-arrow-right"></i>
+          </a>
+
+          <a class="landing-login-btn" href="admin_login.html">
+            <span class="landing-login-icon"><i class="fa-solid fa-user-shield"></i></span>
+            <span>
+              <strong>Admin Login</strong>
+              <small>Departments, users, records, planning</small>
+            </span>
+            <i class="fa-solid fa-arrow-right"></i>
+          </a>
+        </div>
+      </aside>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+  <script>
+    clearSession();
+  </script>
+</body>
+</html>

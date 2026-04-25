@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Assessment Entry</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="dashboard-layout">
+    <aside class="sidebar">
+      <div class="brand">
+        <i class="fa-solid fa-file-pen"></i>
+        <div>
+          <strong>Assessment Entry</strong>
+          <span class="muted" style="color:#cbd5e1;">Faculty workflow</span>
+        </div>
+      </div>
+
+      <div class="sidebar-footer">
+        <a class="btn btn-secondary" href="faculty_dashboard.html" style="text-decoration:none; text-align:center;">Back to Dashboard</a>
+        <button class="btn btn-danger" type="button" onclick="logout()">Logout</button>
+      </div>
+    </aside>
+
+    <main class="content">
+      <div class="topbar">
+        <div>
+          <span class="eyebrow"><i class="fa-solid fa-clipboard-list"></i> Assessment Workspace</span>
+          <h1 id="assessmentHeading" style="margin:14px 0 0;">Loading assessment page...</h1>
+        </div>
+        <div class="user-chip" id="facultyChip"></div>
+      </div>
+
+      <section class="panel">
+        <div class="section-title">
+          <h2>Assessment Details</h2>
+          <span class="badge" id="assessmentBadge"></span>
+        </div>
+        <div class="summary-list" id="assessmentSummary"></div>
+      </section>
+
+      <section class="table-card" style="margin-top:20px;">
+        <div class="section-title">
+          <h2>Internal Assessments</h2>
+          <button class="btn btn-primary" type="button" onclick="submitAssessments()">Save Assessments</button>
+        </div>
+        <div id="assessmentMessage" class="message" style="margin-bottom:14px;"></div>
+        <div id="assessmentTableWrap"></div>
+      </section>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+  <script>
+    const facultySession = requireRole("faculty");
+    const params = new URLSearchParams(window.location.search);
+    const assessmentInfo = {
+      facultyId: params.get("facultyId"),
+      department: params.get("department"),
+      section: params.get("section"),
+      semester: params.get("semester"),
+      subject: params.get("subject")
+    };
+
+    let assessmentPayload = [];
+
+    if (facultySession) {
+      document.getElementById("facultyChip").innerHTML = `<i class="fa-solid fa-id-badge"></i> ${escapeHtml(facultySession.facultyId)}`;
+      loadAssessmentPage();
+    }
+
+    async function loadAssessmentPage() {
+      if (!assessmentInfo.department || !assessmentInfo.section || !assessmentInfo.subject) {
+        document.getElementById("assessmentTableWrap").innerHTML = `<div class="empty-state">Assessment details are missing from the faculty page.</div>`;
+        return;
+      }
+
+      try {
+        const result = await getAssessments(assessmentInfo.department, assessmentInfo.section, assessmentInfo.subject);
+        assessmentPayload = result.students;
+
+        document.getElementById("assessmentHeading").textContent = `${assessmentInfo.subject} Assessments`;
+        document.getElementById("assessmentBadge").textContent = `Section ${assessmentInfo.section} | Semester ${assessmentInfo.semester}`;
+        document.getElementById("assessmentSummary").innerHTML = `
+          <div class="list-item"><strong>Department</strong><span class="muted">${escapeHtml(assessmentInfo.department)}</span></div>
+          <div class="list-item"><strong>Section</strong><span class="muted">${escapeHtml(assessmentInfo.section)}</span></div>
+          <div class="list-item"><strong>Semester</strong><span class="muted">${escapeHtml(assessmentInfo.semester)}</span></div>
+          <div class="list-item"><strong>Subject</strong><span class="muted">${escapeHtml(assessmentInfo.subject)}</span></div>
+        `;
+
+        document.getElementById("assessmentTableWrap").innerHTML = result.students.length ? `
+          <table>
+            <thead>
+              <tr>
+                <th>Student</th>
+                ${result.assessmentNames.map((name) => `<th>${escapeHtml(name)}</th>`).join("")}
+              </tr>
+            </thead>
+            <tbody>
+              ${result.students.map((student) => `
+                <tr>
+                  <td>
+                    <strong>${escapeHtml(student.name)}</strong><br>
+                    <span class="muted">${escapeHtml(student.studentId)}</span>
+                  </td>
+                  ${student.assessments.map((assessment, index) => `
+                    <td>
+                      <div class="input-group" style="gap:6px;">
+                        <input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          value="${assessment.scoredMarks}"
+                          placeholder="Scored"
+                          onchange="updateAssessment('${student.studentId}', ${index}, 'scoredMarks', this.value)"
+                        >
+                        <input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          value="${assessment.outOfMarks}"
+                          placeholder="Out of"
+                          onchange="updateAssessment('${student.studentId}', ${index}, 'outOfMarks', this.value)"
+                        >
+                      </div>
+                    </td>
+                  `).join("")}
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>
+        ` : `<div class="empty-state">No students found for this subject and section.</div>`;
+      } catch (error) {
+        document.getElementById("assessmentTableWrap").innerHTML = `<div class="empty-state">${escapeHtml(error.message)}</div>`;
+      }
+    }
+
+    function updateAssessment(studentId, assessmentIndex, field, value) {
+      const student = assessmentPayload.find((entry) => entry.studentId === studentId);
+      if (!student || !student.assessments[assessmentIndex]) {
+        return;
+      }
+      student.assessments[assessmentIndex][field] = Number(value);
+    }
+
+    async function submitAssessments() {
+      try {
+        for (const student of assessmentPayload) {
+          for (const assessment of student.assessments) {
+            const scored = Number(assessment.scoredMarks);
+            const outOf = Number(assessment.outOfMarks);
+            if (!Number.isFinite(scored) || scored < 0 || !Number.isFinite(outOf) || outOf < 0) {
+              throw new Error("All scored marks and out of marks must be valid non-negative numbers.");
+            }
+            if (outOf > 0 && scored > outOf) {
+              throw new Error(`Scored marks cannot exceed out of marks for ${student.name} in ${assessment.assessmentName}.`);
+            }
+          }
+        }
+
+        const result = await saveAssessments({
+          subjectName: assessmentInfo.subject,
+          entries: assessmentPayload.map((student) => ({
+            studentId: student.studentId,
+            assessments: student.assessments
+          }))
+        });
+
+        setAssessmentMessage(result.message, "success");
+        loadAssessmentPage();
+      } catch (error) {
+        setAssessmentMessage(error.message, "error");
+      }
+    }
+
+    function setAssessmentMessage(text, type) {
+      const node = document.getElementById("assessmentMessage");
+      node.textContent = text;
+      node.className = `message ${type}`;
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Academic Calendar</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="dashboard-layout">
+    <aside class="sidebar">
+      <div class="brand">
+        <i class="fa-solid fa-calendar-check"></i>
+        <div>
+          <strong>Academic Calendar</strong>
+          <span class="muted" style="color:#cbd5e1;">2026-27 session</span>
+        </div>
+      </div>
+
+      <div class="sidebar-footer">
+        <a class="btn btn-secondary" href="admin_dashboard.html" style="text-decoration:none; text-align:center;">Dashboard</a>
+        <a class="btn btn-secondary" href="admin_departments.html" style="text-decoration:none; text-align:center;">Departments</a>
+        <a class="btn btn-secondary" href="admin_manage_faculty.html" style="text-decoration:none; text-align:center;">Manage Faculty</a>
+        <button class="btn btn-danger" type="button" onclick="logout()">Logout</button>
+      </div>
+    </aside>
+
+    <main class="content">
+      <div class="topbar">
+        <div>
+          <span class="eyebrow"><i class="fa-solid fa-school"></i> Academic Planning</span>
+          <h1 style="margin:14px 0 0;">Academic calendar and five-day work week</h1>
+        </div>
+        <div class="user-chip" id="adminChip"></div>
+      </div>
+
+      <div class="metrics" id="calendarMetrics"></div>
+
+      <div class="calendar-summary" style="margin-top:20px;">
+        <section class="panel">
+          <div class="section-title">
+            <h2>Five-Day Working Week</h2>
+            <span class="badge">Monday to Friday</span>
+          </div>
+          <p class="muted" style="margin-top:0;">This academic planner follows a five-day teaching calendar. Saturdays and Sundays are marked as non-working days except when a special academic or cultural event is scheduled separately.</p>
+          <div class="working-week-grid" id="workingWeekGrid"></div>
+        </section>
+
+        <section class="panel">
+          <div class="section-title">
+            <h2>Academic Year Highlights</h2>
+            <span class="badge">July 2026 to April 2027</span>
+          </div>
+          <div class="notice-list" id="yearHighlights"></div>
+        </section>
+      </div>
+
+      <section class="table-card" style="margin-top:20px;">
+        <div class="calendar-toolbar">
+          <div>
+            <div class="section-title" style="margin-bottom:8px;">
+              <h2 id="monthTitle">Month View</h2>
+            </div>
+            <p class="muted" style="margin:0;">Holiday blocks, exams, events, and working weekdays are mapped directly into the monthly academic calendar.</p>
+          </div>
+          <div class="calendar-legend">
+            <span class="calendar-pill working">Working Day</span>
+            <span class="calendar-pill weekend">Weekend</span>
+            <span class="calendar-pill holiday">Holiday</span>
+            <span class="calendar-pill academic">Academic</span>
+            <span class="calendar-pill exam">Exam</span>
+            <span class="calendar-pill cultural">Event</span>
+          </div>
+        </div>
+
+        <div class="calendar-months" id="monthButtons" style="margin:20px 0 18px;"></div>
+        <div class="calendar-grid" id="calendarGrid"></div>
+      </section>
+
+      <section class="section-grid" style="margin-top:20px;">
+        <div class="panel">
+          <div class="section-title">
+            <h2>Selected Month Events</h2>
+            <span class="badge" id="monthEventBadge"></span>
+          </div>
+          <div class="summary-list" id="monthEvents"></div>
+        </div>
+
+        <div class="panel">
+          <div class="section-title">
+            <h2>Holiday Register</h2>
+            <span class="badge">Institutional and public holidays</span>
+          </div>
+          <div class="summary-list" id="holidayRegister"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+  <script>
+    const adminSession = requireRole("admin");
+    const academicMonths = [
+      { key: "2026-07", label: "Jul 2026", title: "July 2026" },
+      { key: "2026-08", label: "Aug 2026", title: "August 2026" },
+      { key: "2026-09", label: "Sep 2026", title: "September 2026" },
+      { key: "2026-10", label: "Oct 2026", title: "October 2026" },
+      { key: "2026-11", label: "Nov 2026", title: "November 2026" },
+      { key: "2026-12", label: "Dec 2026", title: "December 2026" },
+      { key: "2027-01", label: "Jan 2027", title: "January 2027" },
+      { key: "2027-02", label: "Feb 2027", title: "February 2027" },
+      { key: "2027-03", label: "Mar 2027", title: "March 2027" },
+      { key: "2027-04", label: "Apr 2027", title: "April 2027" }
+    ];
+
+    const academicEvents = [
+      { date: "2026-07-06", title: "Faculty reporting and semester planning", type: "academic", note: "Department coordinators finalize teaching plans and room allocation." },
+      { date: "2026-07-13", title: "Student orientation and registration", type: "academic", note: "Induction for new intake, ID activation, and handbook briefing." },
+      { date: "2026-07-15", title: "Odd semester classes begin", type: "academic", note: "Regular five-day work week begins from this date." },
+      { date: "2026-08-15", title: "Independence Day holiday", type: "holiday", note: "National holiday. Campus closed." },
+      { date: "2026-08-28", title: "Club activity showcase", type: "cultural", note: "Student clubs host department-wise onboarding showcases." },
+      { date: "2026-09-07", title: "Teacher's Day celebration", type: "cultural", note: "Formal event shifted to Monday observance in the campus calendar." },
+      { date: "2026-09-21", title: "Internal Assessment I begins", type: "exam", note: "Department-level internal assessment window." },
+      { date: "2026-10-02", title: "Gandhi Jayanti holiday", type: "holiday", note: "National holiday. Campus closed." },
+      { date: "2026-10-19", title: "Project review week", type: "academic", note: "Minor and major project teams present progress to panels." },
+      { date: "2026-11-09", title: "Diwali break begins", type: "holiday", note: "Three-day institutional break for Diwali." },
+      { date: "2026-11-10", title: "Diwali holiday", type: "holiday", note: "Festival holiday. No classes or office operations." },
+      { date: "2026-11-11", title: "Post-Diwali holiday", type: "holiday", note: "Extended festive break." },
+      { date: "2026-11-23", title: "End-semester practical examinations", type: "exam", note: "Labs and practical assessments begin." },
+      { date: "2026-12-01", title: "End-semester theory examinations", type: "exam", note: "Odd semester theory papers start." },
+      { date: "2026-12-25", title: "Christmas holiday", type: "holiday", note: "Campus closed for Christmas." },
+      { date: "2027-01-04", title: "Even semester planning and faculty briefing", type: "academic", note: "Department timetables and course loads finalized." },
+      { date: "2027-01-11", title: "Even semester classes begin", type: "academic", note: "Regular classes resume for the new semester." },
+      { date: "2027-01-14", title: "Pongal and Makar Sankranti holiday", type: "holiday", note: "Festival holiday. Hostel meal schedule follows holiday timing." },
+      { date: "2027-01-26", title: "Republic Day holiday", type: "holiday", note: "National holiday with flag hoisting in the morning." },
+      { date: "2027-02-08", title: "Placement preparation week", type: "academic", note: "Resume clinics, mock interviews, and aptitude sessions." },
+      { date: "2027-02-22", title: "Internal Assessment II begins", type: "exam", note: "Second internal exam cycle." },
+      { date: "2027-03-05", title: "Annual technical symposium", type: "cultural", note: "Paper presentations, coding events, and innovation expo." },
+      { date: "2027-03-24", title: "Holi holiday", type: "holiday", note: "Holiday observed for Holi." },
+      { date: "2027-03-29", title: "Sports and cultural week", type: "cultural", note: "Inter-department events scheduled with no regular evening classes." },
+      { date: "2027-04-02", title: "Good Friday holiday", type: "holiday", note: "Campus closed." },
+      { date: "2027-04-05", title: "Model practical exams", type: "exam", note: "Preparation week for final practicals." },
+      { date: "2027-04-19", title: "End-semester examinations begin", type: "exam", note: "Final exam window opens across all departments." },
+      { date: "2027-04-30", title: "Semester closes and result processing", type: "academic", note: "Evaluation handover and academic audit closure." }
+    ];
+
+    const workingWeekTemplate = [
+      { day: "Monday", detail: "Theory classes, lab sessions, attendance review, and department meetings." },
+      { day: "Tuesday", detail: "Core academic delivery, tutorials, and assignment submissions." },
+      { day: "Wednesday", detail: "Continuous assessment activities, mentoring, and lab evaluations." },
+      { day: "Thursday", detail: "Project work, seminars, viva slots, and placement sessions." },
+      { day: "Friday", detail: "Revision classes, club hours, faculty office hours, and weekly reporting." }
+    ];
+
+    const yearHighlights = [
+      { title: "Teaching blocks", text: "Two semesters are organized with teaching periods from July to December and January to April." },
+      { title: "Five-day teaching model", text: "Regular academic operations run Monday through Friday. Saturdays and Sundays remain non-working unless a special event is scheduled." },
+      { title: "Assessment rhythm", text: "Each semester includes internal assessments, project reviews, and final end-semester examinations." },
+      { title: "Holiday planning", text: "National holidays, festival breaks, and institutional closures are already embedded into the monthly plan." }
+    ];
+
+    let activeMonth = academicMonths[0].key;
+
+    if (adminSession) {
+      document.getElementById("adminChip").innerHTML = `<i class="fa-solid fa-user-shield"></i> ${escapeHtml(adminSession.name)}`;
+      renderCalendarPage();
+    }
+
+    function renderCalendarPage() {
+      renderMetrics();
+      renderWorkingWeek();
+      renderYearHighlights();
+      renderMonthButtons();
+      renderMonth(activeMonth);
+      renderHolidayRegister();
+    }
+
+    function renderMetrics() {
+      const holidayCount = academicEvents.filter((event) => event.type === "holiday").length;
+      const examCount = academicEvents.filter((event) => event.type === "exam").length;
+      const culturalCount = academicEvents.filter((event) => event.type === "cultural").length;
+      const workingDays = countWorkingDays();
+
+      document.getElementById("calendarMetrics").innerHTML = [
+        { icon: "fa-business-time", label: "Working Days", value: workingDays },
+        { icon: "fa-umbrella-beach", label: "Holiday Markers", value: holidayCount },
+        { icon: "fa-file-pen", label: "Exam Windows", value: examCount },
+        { icon: "fa-star", label: "Campus Events", value: culturalCount }
+      ].map((item) => `
+        <div class="metric-card">
+          <i class="fa-solid ${item.icon}"></i>
+          <span class="value">${item.value}</span>
+          <span class="muted">${item.label}</span>
+        </div>
+      `).join("");
+    }
+
+    function renderWorkingWeek() {
+      document.getElementById("workingWeekGrid").innerHTML = workingWeekTemplate.map((entry) => `
+        <div class="working-week-card">
+          <strong>${escapeHtml(entry.day)}</strong>
+          <span class="muted">${escapeHtml(entry.detail)}</span>
+        </div>
+      `).join("");
+    }
+
+    function renderYearHighlights() {
+      document.getElementById("yearHighlights").innerHTML = yearHighlights.map((item) => `
+        <div class="notice-item">
+          <strong>${escapeHtml(item.title)}</strong>
+          <span class="muted">${escapeHtml(item.text)}</span>
+        </div>
+      `).join("");
+    }
+
+    function renderMonthButtons() {
+      const wrap = document.getElementById("monthButtons");
+      wrap.innerHTML = academicMonths.map((month) => `
+        <button
+          class="btn ${month.key === activeMonth ? "btn-primary" : "btn-secondary"}"
+          type="button"
+          data-month="${month.key}"
+        >
+          ${escapeHtml(month.label)}
+        </button>
+      `).join("");
+
+      wrap.querySelectorAll("[data-month]").forEach((button) => {
+        button.addEventListener("click", () => {
+          activeMonth = button.dataset.month;
+          renderMonthButtons();
+          renderMonth(activeMonth);
+        });
+      });
+    }
+
+    function renderMonth(monthKey) {
+      const month = academicMonths.find((entry) => entry.key === monthKey);
+      const [year, monthNumber] = monthKey.split("-").map(Number);
+      const firstDay = new Date(year, monthNumber - 1, 1);
+      const daysInMonth = new Date(year, monthNumber, 0).getDate();
+      const leadingDays = firstDay.getDay();
+      const totalCells = Math.ceil((leadingDays + daysInMonth) / 7) * 7;
+      const grid = [];
+
+      document.getElementById("monthTitle").textContent = `${month.title} Academic Calendar`;
+
+      ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].forEach((weekday) => {
+        grid.push(`<div class="calendar-weekday">${weekday}</div>`);
+      });
+
+      for (let cellIndex = 0; cellIndex < totalCells; cellIndex += 1) {
+        const dateNumber = cellIndex - leadingDays + 1;
+        if (dateNumber < 1 || dateNumber > daysInMonth) {
+          grid.push(`<div class="calendar-day muted-day"></div>`);
+          continue;
+        }
+
+        const dateString = `${monthKey}-${String(dateNumber).padStart(2, "0")}`;
+        const events = academicEvents.filter((event) => event.date === dateString);
+        const weekdayIndex = new Date(year, monthNumber - 1, dateNumber).getDay();
+        const isWeekend = weekdayIndex === 0 || weekdayIndex === 6;
+        const isHoliday = events.some((event) => event.type === "holiday");
+        const hasEvent = events.length > 0;
+        const isWorkingDay = !isWeekend && !isHoliday;
+        const dayClasses = [
+          "calendar-day",
+          isWeekend ? "weekend" : "",
+          isHoliday ? "holiday-day" : "",
+          hasEvent ? "event-day" : "",
+          isWorkingDay ? "working-day" : ""
+        ].filter(Boolean).join(" ");
+
+        const statusPill = isHoliday
+          ? `<span class="calendar-pill holiday">Holiday</span>`
+          : isWeekend
+            ? `<span class="calendar-pill weekend">Weekend</span>`
+            : `<span class="calendar-pill working">Working</span>`;
+
+        grid.push(`
+          <div class="${dayClasses}">
+            <div class="calendar-day-head">
+              <span class="calendar-day-number">${dateNumber}</span>
+              ${statusPill}
+            </div>
+            <div class="calendar-event-list">
+              ${events.length ? events.map((event) => `
+                <div class="calendar-note">
+                  <span class="calendar-pill ${escapeHtml(event.type)}">${escapeHtml(event.type)}</span>
+                  <strong>${escapeHtml(event.title)}</strong>
+                </div>
+              `).join("") : `<span class="muted">${isWorkingDay ? "Regular classes and department work" : "No regular teaching schedule"}</span>`}
+            </div>
+          </div>
+        `);
+      }
+
+      document.getElementById("calendarGrid").innerHTML = grid.join("");
+      renderMonthEvents(monthKey);
+    }
+
+    function renderMonthEvents(monthKey) {
+      const monthEvents = academicEvents.filter((event) => event.date.startsWith(monthKey));
+      document.getElementById("monthEventBadge").textContent = `${monthEvents.length} planned items`;
+      document.getElementById("monthEvents").innerHTML = monthEvents.length
+        ? monthEvents.map((event) => `
+            <div class="list-item">
+              <strong>${escapeHtml(event.title)}</strong>
+              <span class="muted">${formatDate(event.date)} | ${escapeHtml(capitalize(event.type))}</span>
+              <div class="helper-text" style="margin-top:8px;">${escapeHtml(event.note)}</div>
+            </div>
+          `).join("")
+        : `<div class="empty-state">No special events planned for this month.</div>`;
+    }
+
+    function renderHolidayRegister() {
+      const holidays = academicEvents.filter((event) => event.type === "holiday");
+      document.getElementById("holidayRegister").innerHTML = holidays.map((event) => `
+        <div class="list-item highlight">
+          <strong>${escapeHtml(event.title)}</strong>
+          <span class="muted">${formatDate(event.date)}</span>
+          <div class="helper-text" style="margin-top:8px;">${escapeHtml(event.note)}</div>
+        </div>
+      `).join("");
+    }
+
+    function countWorkingDays() {
+      const holidaySet = new Set(
+        academicEvents
+          .filter((event) => event.type === "holiday")
+          .map((event) => event.date)
+      );
+
+      let total = 0;
+      academicMonths.forEach((entry) => {
+        const [year, monthNumber] = entry.key.split("-").map(Number);
+        const daysInMonth = new Date(year, monthNumber, 0).getDate();
+        for (let day = 1; day <= daysInMonth; day += 1) {
+          const currentDate = new Date(year, monthNumber - 1, day);
+          const dateString = `${entry.key}-${String(day).padStart(2, "0")}`;
+          const weekday = currentDate.getDay();
+          if (weekday !== 0 && weekday !== 6 && !holidaySet.has(dateString)) {
+            total += 1;
+          }
+        }
+      });
+      return total;
+    }
+
+    function capitalize(value) {
+      return value.charAt(0).toUpperCase() + value.slice(1);
+    }
+  </script>
+</body>
+</html>

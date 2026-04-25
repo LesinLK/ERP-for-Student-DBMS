@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Student Dashboard</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="dashboard-layout">
+    <aside class="sidebar">
+      <div class="brand">
+        <i class="fa-solid fa-user-graduate"></i>
+        <div>
+          <strong>Student Portal</strong>
+          <span class="muted" style="color:#cbd5e1;">Academic workspace</span>
+        </div>
+      </div>
+
+      <div class="nav-links">
+        <button class="nav-link active" data-section="overview"><i class="fa-solid fa-house"></i> Dashboard</button>
+        <button class="nav-link" data-section="attendance"><i class="fa-solid fa-calendar-check"></i> Attendance</button>
+        <button class="nav-link" data-section="marks"><i class="fa-solid fa-chart-line"></i> Marks</button>
+        <button class="nav-link" data-section="fees"><i class="fa-solid fa-wallet"></i> Fees</button>
+        <button class="nav-link" data-section="timetable"><i class="fa-solid fa-calendar-days"></i> Timetable</button>
+      </div>
+
+      <div class="sidebar-footer">
+        <button class="btn btn-secondary" type="button" onclick="showAnnouncements()">View Announcements</button>
+        <button class="btn btn-danger" type="button" onclick="logout()">Logout</button>
+      </div>
+    </aside>
+
+    <main class="content">
+      <div class="topbar">
+        <div>
+          <span class="eyebrow"><i class="fa-solid fa-sparkles"></i> Student Dashboard</span>
+          <h1 id="studentHeading" style="margin:14px 0 0;"></h1>
+        </div>
+        <div class="user-chip" id="studentChip"></div>
+      </div>
+
+      <section id="overviewSection">
+        <div class="metrics" id="studentMetrics"></div>
+        <div class="section-grid">
+          <div class="panel">
+            <div class="section-title">
+              <h2>Academic Snapshot</h2>
+            </div>
+            <div class="summary-list" id="studentSummary"></div>
+          </div>
+          <div class="panel">
+            <div class="section-title">
+              <h2>Latest Notices</h2>
+            </div>
+            <div class="notice-list" id="noticeList"></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="attendanceSection" class="hidden">
+        <div class="table-card">
+          <div class="section-title">
+            <h2>Attendance Status</h2>
+            <span class="badge" id="attendanceBadge"></span>
+          </div>
+          <div id="attendanceTable"></div>
+        </div>
+      </section>
+
+      <section id="marksSection" class="hidden">
+        <div class="table-card">
+          <div class="section-title">
+            <h2>Marks Overview</h2>
+          </div>
+          <div id="marksTable"></div>
+        </div>
+      </section>
+
+      <section id="feesSection" class="hidden">
+        <div class="panel">
+          <div class="section-title">
+            <h2>Fee Status</h2>
+          </div>
+          <div id="feeBox"></div>
+          <div id="studentFeeMessage" class="message" style="margin-top:14px;"></div>
+        </div>
+      </section>
+
+      <section id="timetableSection" class="hidden">
+        <div class="table-card">
+          <div class="section-title">
+            <h2>Class Timetable</h2>
+          </div>
+          <div id="studentTimetable"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+  <script>
+    const session = requireRole("student");
+    let currentStudent = null;
+
+    if (session) {
+      document.querySelectorAll(".nav-link").forEach((button) => {
+        button.addEventListener("click", function () {
+          document.querySelectorAll(".nav-link").forEach((entry) => entry.classList.remove("active"));
+          this.classList.add("active");
+          const map = {
+            overview: "overviewSection",
+            attendance: "attendanceSection",
+            marks: "marksSection",
+            fees: "feesSection",
+            timetable: "timetableSection"
+          };
+          Object.values(map).forEach((id) => document.getElementById(id).classList.add("hidden"));
+          document.getElementById(map[this.dataset.section]).classList.remove("hidden");
+        });
+      });
+
+      loadStudentDashboard();
+    }
+
+    async function loadStudentDashboard() {
+      try {
+        const [student, timetable] = await Promise.all([
+          getStudentById(session.studentId),
+          getTimetableForStudent(session.studentId)
+        ]);
+
+        currentStudent = student;
+        document.getElementById("studentHeading").textContent = `Welcome back, ${student.name}`;
+        document.getElementById("studentChip").innerHTML = `<i class="fa-solid fa-id-card"></i> ${escapeHtml(student.studentId)}`;
+
+        renderStudent(student, timetable);
+      } catch (error) {
+        alert("This student account is not linked to a valid student record. Please ask admin to update the user link.");
+        logout();
+      }
+    }
+
+    function renderStudent(student, timetable) {
+      const notices = getRoleAnnouncements("student");
+      const pendingFees = student.totalFees - student.feesPaid;
+      const averageAttendance = student.subjectAttendance.length
+        ? Math.round(student.subjectAttendance.reduce((sum, item) => sum + item.attendancePercent, 0) / student.subjectAttendance.length)
+        : student.attendance;
+
+      document.getElementById("studentMetrics").innerHTML = [
+        { icon: "fa-calendar-check", label: "Attendance", value: `${averageAttendance}%` },
+        { icon: "fa-chart-line", label: "Average Marks", value: `${student.averageMarks}%` },
+        { icon: "fa-wallet", label: "Fee Pending", value: formatCurrency(pendingFees) },
+        { icon: "fa-book-open", label: "Subjects", value: student.subjectAttendance.length }
+      ].map((item) => `
+        <div class="metric-card">
+          <i class="fa-solid ${item.icon}"></i>
+          <span class="value">${item.value}</span>
+          <span class="muted">${item.label}</span>
+        </div>
+      `).join("");
+
+      document.getElementById("studentSummary").innerHTML = `
+        <div class="list-item"><strong>Department</strong><span class="muted">${escapeHtml(student.department)}</span></div>
+        <div class="list-item"><strong>Section</strong><span class="muted">${escapeHtml(student.section)}</span></div>
+        <div class="list-item"><strong>Semester</strong><span class="muted">${escapeHtml(student.semester)}</span></div>
+        <div class="list-item"><strong>Email</strong><span class="muted">${escapeHtml(student.email)}</span></div>
+        <div class="list-item"><strong>Notes</strong><span class="muted">${escapeHtml(student.notes || "No academic notes available.")}</span></div>
+      `;
+
+      document.getElementById("noticeList").innerHTML = notices.map((notice) => `
+        <div class="notice-item">
+          <strong>${escapeHtml(notice.title)}</strong>
+          <span class="muted">${escapeHtml(notice.message)}</span>
+          <div class="helper-text" style="margin-top:8px;">${formatDate(notice.date)}</div>
+        </div>
+      `).join("");
+
+      document.getElementById("attendanceBadge").textContent = `${averageAttendance}% average across six subjects`;
+      document.getElementById("attendanceTable").innerHTML = `
+        <table>
+          <thead>
+            <tr>
+              <th>Subject</th>
+              <th>Attended</th>
+              <th>Total Classes</th>
+              <th>Attendance %</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${student.subjectAttendance.map((entry) => `
+              <tr>
+                <td>${escapeHtml(entry.subjectName)}</td>
+                <td>${entry.attendedClasses}</td>
+                <td>${entry.totalClasses}</td>
+                <td>${entry.attendancePercent}%</td>
+              </tr>
+            `).join("")}
+            <tr>
+              <td><strong>Average</strong></td>
+              <td colspan="2">${student.subjectAttendance.length} subjects</td>
+              <td><strong>${averageAttendance}%</strong></td>
+            </tr>
+          </tbody>
+        </table>
+      `;
+
+      document.getElementById("marksTable").innerHTML = `
+        <table>
+          <thead>
+            <tr>
+              <th>Subject</th>
+              <th>Internal Assessments</th>
+              <th>Subject Average</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${student.subjectMarks.length ? student.subjectMarks.map((subject) => `
+              <tr>
+                <td>${escapeHtml(subject.subjectName)}</td>
+                <td>
+                  ${subject.assessments.map((assessment) => `
+                    <div class="helper-text" style="margin-bottom:6px;">
+                      <strong>${escapeHtml(assessment.assessmentName)}:</strong>
+                      ${assessment.scoredMarks}/${assessment.outOfMarks} (${assessment.percentage}%)
+                    </div>
+                  `).join("")}
+                </td>
+                <td>${subject.subjectAverage}%</td>
+              </tr>
+            `).join("") : `
+              <tr>
+                <td colspan="3">No subject-wise marks are available yet.</td>
+              </tr>
+            `}
+            <tr>
+              <td><strong>Overall Average</strong></td>
+              <td>${student.subjectMarks.length} subjects</td>
+              <td><strong>${student.averageMarks}%</strong></td>
+            </tr>
+          </tbody>
+        </table>
+      `;
+
+      document.getElementById("feeBox").innerHTML = `
+        <div class="task-item">
+          <strong>Total Fees</strong>
+          <span class="muted">${formatCurrency(student.totalFees)}</span>
+        </div>
+        <div class="task-item">
+          <strong>Fees Paid</strong>
+          <span class="muted">${formatCurrency(student.feesPaid)}</span>
+        </div>
+        <div class="task-item ${pendingFees > 0 ? "highlight" : ""}">
+          <strong>${pendingFees > 0 ? "Balance Pending" : "All fees paid"}</strong>
+          <span class="muted">${pendingFees > 0 ? formatCurrency(pendingFees) : "No outstanding amount."}</span>
+        </div>
+        <div class="task-item">
+          <strong>Make a Payment</strong>
+          <span class="muted">${pendingFees > 0 ? "Pay part of the balance or clear it completely." : "Your account is already settled."}</span>
+          <div class="btn-row" style="margin-top:12px;">
+            <input id="studentPaymentAmount" type="number" min="1" max="${pendingFees}" placeholder="Enter amount" ${pendingFees <= 0 ? "disabled" : ""}>
+            <button class="btn btn-primary" type="button" onclick="submitStudentPayment()" ${pendingFees <= 0 ? "disabled" : ""}>Pay Now</button>
+            <button class="btn btn-secondary" type="button" onclick="payStudentFullBalance()" ${pendingFees <= 0 ? "disabled" : ""}>Pay Full Balance</button>
+          </div>
+        </div>
+      `;
+
+      document.getElementById("studentTimetable").innerHTML = timetable.length
+        ? buildWeeklyTimetable(timetable, (entry) => {
+            if (!entry) {
+              return `<span class="muted">No class</span>`;
+            }
+
+            const statusClass = entry.attendance_status === "present"
+              ? "attendance-present"
+              : entry.attendance_status === "absent"
+                ? "attendance-absent"
+                : "attendance-pending";
+            const statusText = entry.attendance_status === "present"
+              ? "Present"
+              : entry.attendance_status === "absent"
+                ? "Absent"
+                : "Not marked";
+
+            return `
+              <div class="calendar-note ${statusClass}" style="text-align:left;">
+                <strong>${escapeHtml(entry.subject_name)}</strong>
+                <div class="helper-text">${escapeHtml(entry.room_number)}</div>
+                <div class="helper-text">${escapeHtml(entry.faculty_id || "Common Activity")}</div>
+                <div class="helper-text">${escapeHtml(entry.slot_type === "free" ? "Free Hour" : "Class")}</div>
+                <div class="helper-text"><strong>${statusText}</strong></div>
+              </div>
+            `;
+          })
+        : `<div class="empty-state">No timetable has been assigned yet.</div>`;
+    }
+
+    function showAnnouncements() {
+      document.querySelectorAll(".nav-link").forEach((entry) => entry.classList.remove("active"));
+      document.querySelector('[data-section="overview"]').classList.add("active");
+      ["attendanceSection", "marksSection", "feesSection", "timetableSection"].forEach((id) => document.getElementById(id).classList.add("hidden"));
+      document.getElementById("overviewSection").classList.remove("hidden");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    async function submitStudentPayment() {
+      const amount = document.getElementById("studentPaymentAmount").value;
+      try {
+        const result = await payStudentFees(session.studentId, amount);
+        updateStudentFeeMessage(result.message, "success");
+        loadStudentDashboard();
+      } catch (error) {
+        updateStudentFeeMessage(error.message, "error");
+      }
+    }
+
+    async function payStudentFullBalance() {
+      const pending = currentStudent.totalFees - currentStudent.feesPaid;
+      try {
+        const result = await payStudentFees(session.studentId, pending);
+        updateStudentFeeMessage(result.message, "success");
+        loadStudentDashboard();
+      } catch (error) {
+        updateStudentFeeMessage(error.message, "error");
+      }
+    }
+
+    function updateStudentFeeMessage(text, type) {
+      const node = document.getElementById("studentFeeMessage");
+      node.textContent = text;
+      node.className = `message ${type}`;
+    }
+  </script>
+</body>
+</html>

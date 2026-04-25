@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Parent Dashboard</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="dashboard-layout">
+    <aside class="sidebar">
+      <div class="brand">
+        <i class="fa-solid fa-people-roof"></i>
+        <div>
+          <strong>Parent Portal</strong>
+          <span class="muted" style="color:#cbd5e1;">Student progress view</span>
+        </div>
+      </div>
+
+      <div class="nav-links">
+        <button class="nav-link active" data-section="overview">Dashboard</button>
+        <button class="nav-link" data-section="attendance">Child Attendance</button>
+        <button class="nav-link" data-section="marks">Marks</button>
+        <button class="nav-link" data-section="fees">Fees</button>
+        <button class="nav-link" data-section="announcements">Announcements</button>
+      </div>
+
+      <div class="sidebar-footer">
+        <button class="btn btn-danger" type="button" onclick="logout()">Logout</button>
+      </div>
+    </aside>
+
+    <main class="content">
+      <div class="topbar">
+        <div>
+          <span class="eyebrow"><i class="fa-solid fa-heart"></i> Parent Dashboard</span>
+          <h1 id="parentHeading" style="margin:14px 0 0;"></h1>
+        </div>
+        <div class="user-chip" id="parentChip"></div>
+      </div>
+
+      <section id="overviewSection">
+        <div class="metrics" id="parentMetrics"></div>
+        <div class="section-grid">
+          <div class="panel">
+            <div class="section-title"><h2>Child Summary</h2></div>
+            <div id="childSummary" class="summary-list"></div>
+          </div>
+          <div class="panel">
+            <div class="section-title"><h2>Latest Notices</h2></div>
+            <div id="parentNotices" class="notice-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="attendanceSection" class="hidden">
+        <div class="table-card">
+          <div class="section-title"><h2>Attendance Details</h2></div>
+          <div id="parentAttendance"></div>
+        </div>
+      </section>
+
+      <section id="marksSection" class="hidden">
+        <div class="table-card">
+          <div class="section-title"><h2>Marks Details</h2></div>
+          <div id="parentMarks"></div>
+        </div>
+      </section>
+
+      <section id="feesSection" class="hidden">
+        <div class="panel">
+          <div class="section-title"><h2>Fee Statement</h2></div>
+          <div id="parentFees"></div>
+          <div id="parentFeeMessage" class="message" style="margin-top:14px;"></div>
+        </div>
+      </section>
+
+      <section id="announcementsSection" class="hidden">
+        <div class="panel">
+          <div class="section-title"><h2>Announcements</h2></div>
+          <div id="parentAnnouncementList" class="notice-list"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+  <script>
+    const parentSession = requireRole("parent");
+    let currentStudent = null;
+
+    if (parentSession) {
+      document.querySelectorAll(".nav-link").forEach((button) => {
+        button.addEventListener("click", function () {
+          document.querySelectorAll(".nav-link").forEach((entry) => entry.classList.remove("active"));
+          this.classList.add("active");
+          const map = {
+            overview: "overviewSection",
+            attendance: "attendanceSection",
+            marks: "marksSection",
+            fees: "feesSection",
+            announcements: "announcementsSection"
+          };
+          Object.values(map).forEach((id) => document.getElementById(id).classList.add("hidden"));
+          document.getElementById(map[this.dataset.section]).classList.remove("hidden");
+        });
+      });
+
+      loadParentDashboard();
+    }
+
+    async function loadParentDashboard() {
+      try {
+        const student = await getStudentById(parentSession.linkedStudentId);
+        currentStudent = student;
+        document.getElementById("parentHeading").textContent = `Tracking ${student.name}`;
+        document.getElementById("parentChip").innerHTML = `<i class="fa-solid fa-child-reaching"></i> ${escapeHtml(student.studentId)}`;
+        renderParent(student);
+      } catch (error) {
+        alert("This parent account is not linked to a valid student record. Please ask admin to update the user link.");
+        logout();
+      }
+    }
+
+    function renderParent(student) {
+      const notices = getRoleAnnouncements("parent");
+      const pendingFees = student.totalFees - student.feesPaid;
+      const averageAttendance = student.subjectAttendance.length
+        ? Math.round(student.subjectAttendance.reduce((sum, item) => sum + item.attendancePercent, 0) / student.subjectAttendance.length)
+        : student.attendance;
+
+      document.getElementById("parentMetrics").innerHTML = [
+        { icon: "fa-calendar", label: "Attendance", value: `${averageAttendance}%` },
+        { icon: "fa-chart-line", label: "Average Marks", value: `${student.averageMarks}%` },
+        { icon: "fa-money-bill-wave", label: "Fees Paid", value: formatCurrency(student.feesPaid) },
+        { icon: "fa-book-open", label: "Subjects", value: student.subjectAttendance.length }
+      ].map((item) => `
+        <div class="metric-card">
+          <i class="fa-solid ${item.icon}"></i>
+          <span class="value">${item.value}</span>
+          <span class="muted">${item.label}</span>
+        </div>
+      `).join("");
+
+      document.getElementById("childSummary").innerHTML = `
+        <div class="list-item"><strong>Department</strong><span class="muted">${escapeHtml(student.department)}</span></div>
+        <div class="list-item"><strong>Section</strong><span class="muted">${escapeHtml(student.section)}</span></div>
+        <div class="list-item"><strong>Semester</strong><span class="muted">${escapeHtml(student.semester)}</span></div>
+        <div class="list-item"><strong>Contact</strong><span class="muted">${escapeHtml(student.email)} | ${escapeHtml(student.phone)}</span></div>
+      `;
+
+      const noticeMarkup = notices.map((notice) => `
+        <div class="notice-item">
+          <strong>${escapeHtml(notice.title)}</strong>
+          <span class="muted">${escapeHtml(notice.message)}</span>
+          <div class="helper-text" style="margin-top:8px;">${formatDate(notice.date)}</div>
+        </div>
+      `).join("");
+
+      document.getElementById("parentNotices").innerHTML = noticeMarkup;
+      document.getElementById("parentAnnouncementList").innerHTML = noticeMarkup;
+
+      document.getElementById("parentAttendance").innerHTML = `
+        <table>
+          <thead>
+            <tr>
+              <th>Subject</th>
+              <th>Attended</th>
+              <th>Total Classes</th>
+              <th>Attendance %</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${student.subjectAttendance.map((entry) => `
+              <tr>
+                <td>${escapeHtml(entry.subjectName)}</td>
+                <td>${entry.attendedClasses}</td>
+                <td>${entry.totalClasses}</td>
+                <td>${entry.attendancePercent}%</td>
+              </tr>
+            `).join("")}
+            <tr>
+              <td><strong>Average</strong></td>
+              <td colspan="2">${student.subjectAttendance.length} subjects</td>
+              <td><strong>${averageAttendance}%</strong></td>
+            </tr>
+          </tbody>
+        </table>
+      `;
+
+      document.getElementById("parentMarks").innerHTML = `
+        <table>
+          <thead>
+            <tr>
+              <th>Evaluation</th>
+              <th>Score</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td>Average Marks</td><td>${student.averageMarks}%</td></tr>
+            <tr><td>Fee Clearance Impact</td><td>${pendingFees > 0 ? "Pending" : "Clear"}</td></tr>
+            <tr><td>Attendance Average</td><td>${averageAttendance}%</td></tr>
+          </tbody>
+        </table>
+      `;
+
+      document.getElementById("parentFees").innerHTML = `
+        <div class="task-item">
+          <strong>Total Fees</strong>
+          <span class="muted">${formatCurrency(student.totalFees)}</span>
+        </div>
+        <div class="task-item">
+          <strong>Fees Paid</strong>
+          <span class="muted">${formatCurrency(student.feesPaid)}</span>
+        </div>
+        <div class="task-item ${pendingFees > 0 ? "highlight" : ""}">
+          <strong>${pendingFees > 0 ? "Pending Balance" : "Status"}</strong>
+          <span class="muted">${pendingFees > 0 ? formatCurrency(pendingFees) : "All dues cleared."}</span>
+        </div>
+        <div class="task-item">
+          <strong>Pay Fees</strong>
+          <span class="muted">${pendingFees > 0 ? "Record a payment on behalf of your child." : "No fee payment is needed right now."}</span>
+          <div class="btn-row" style="margin-top:12px;">
+            <input id="parentPaymentAmount" type="number" min="1" max="${pendingFees}" placeholder="Enter amount" ${pendingFees <= 0 ? "disabled" : ""}>
+            <button class="btn btn-primary" type="button" onclick="submitParentPayment()" ${pendingFees <= 0 ? "disabled" : ""}>Pay Now</button>
+            <button class="btn btn-secondary" type="button" onclick="payParentFullBalance()" ${pendingFees <= 0 ? "disabled" : ""}>Pay Full Balance</button>
+          </div>
+        </div>
+      `;
+    }
+
+    async function submitParentPayment() {
+      const amount = document.getElementById("parentPaymentAmount").value;
+      try {
+        const result = await payStudentFees(parentSession.linkedStudentId, amount);
+        updateParentFeeMessage(result.message, "success");
+        loadParentDashboard();
+      } catch (error) {
+        updateParentFeeMessage(error.message, "error");
+      }
+    }
+
+    async function payParentFullBalance() {
+      const pending = currentStudent.totalFees - currentStudent.feesPaid;
+      try {
+        const result = await payStudentFees(parentSession.linkedStudentId, pending);
+        updateParentFeeMessage(result.message, "success");
+        loadParentDashboard();
+      } catch (error) {
+        updateParentFeeMessage(error.message, "error");
+      }
+    }
+
+    function updateParentFeeMessage(text, type) {
+      const node = document.getElementById("parentFeeMessage");
+      node.textContent = text;
+      node.className = `message ${type}`;
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Faculty Dashboard</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="dashboard-layout">
+    <aside class="sidebar">
+      <div class="brand">
+        <i class="fa-solid fa-chalkboard-user"></i>
+        <div>
+          <strong>Faculty Desk</strong>
+          <span class="muted" style="color:#cbd5e1;">Teaching operations</span>
+        </div>
+      </div>
+
+      <div class="nav-links">
+        <button class="nav-link active" data-section="overview">Dashboard</button>
+        <button class="nav-link" data-section="marks">Assessment</button>
+        <button class="nav-link" data-section="timetable">Timetable</button>
+        <button class="nav-link" data-section="announcements">Announcements</button>
+      </div>
+
+      <div class="sidebar-footer">
+        <button class="btn btn-danger" type="button" onclick="logout()">Logout</button>
+      </div>
+    </aside>
+
+    <main class="content">
+      <div class="topbar">
+        <div>
+          <span class="eyebrow"><i class="fa-solid fa-chalkboard"></i> Faculty Dashboard</span>
+          <h1 id="facultyHeading" style="margin:14px 0 0;"></h1>
+        </div>
+        <div class="user-chip" id="facultyChip"></div>
+      </div>
+
+      <section id="overviewSection">
+        <div class="metrics" id="facultyMetrics"></div>
+        <div class="section-grid">
+          <div class="panel">
+            <div class="section-title"><h2>Faculty Profile</h2></div>
+            <div class="summary-list" id="facultyProfile"></div>
+          </div>
+          <div class="panel">
+            <div class="section-title"><h2>Announcements</h2></div>
+            <div class="notice-list" id="facultyNotices"></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="marksSection" class="hidden">
+        <div class="table-card">
+          <div class="section-title"><h2>Assessment Planner</h2></div>
+          <div id="marksControls"></div>
+        </div>
+      </section>
+
+      <section id="timetableSection" class="hidden">
+        <div class="table-card">
+          <div class="section-title"><h2>Teaching Timetable</h2></div>
+          <div id="facultyTimetable"></div>
+        </div>
+      </section>
+
+      <section id="announcementsSection" class="hidden">
+        <div class="panel">
+          <div class="section-title"><h2>Faculty Notices</h2></div>
+          <div class="notice-list" id="facultyAnnouncementList"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+  <script>
+    const facultySession = requireRole("faculty");
+
+    if (facultySession) {
+      document.querySelectorAll(".nav-link").forEach((button) => {
+        button.addEventListener("click", function () {
+          document.querySelectorAll(".nav-link").forEach((entry) => entry.classList.remove("active"));
+          this.classList.add("active");
+          const map = {
+            overview: "overviewSection",
+            marks: "marksSection",
+            timetable: "timetableSection",
+            announcements: "announcementsSection"
+          };
+          Object.values(map).forEach((id) => document.getElementById(id).classList.add("hidden"));
+          document.getElementById(map[this.dataset.section]).classList.remove("hidden");
+        });
+      });
+
+      loadFacultyDashboard();
+    }
+
+    async function loadFacultyDashboard() {
+      try {
+        const [faculty, students, timetable] = await Promise.all([
+          getFacultyById(facultySession.facultyId),
+          getStudents(),
+          getTimetableForFaculty(facultySession.facultyId)
+        ]);
+
+        document.getElementById("facultyHeading").textContent = `Welcome, ${faculty.name}`;
+        document.getElementById("facultyChip").innerHTML = `<i class="fa-solid fa-id-badge"></i> ${escapeHtml(faculty.facultyId)}`;
+
+        renderFaculty(faculty, students.filter((student) => student.department === faculty.department), timetable);
+      } catch (error) {
+        alert("This faculty account is not linked to a valid faculty record. Please ask admin to update the user link.");
+        logout();
+      }
+    }
+
+    function renderFaculty(faculty, advisees, timetable) {
+      const notices = getRoleAnnouncements("faculty");
+      const teachingSlots = timetable.filter((entry) => entry.slot_type === "class");
+      const assignmentMap = new Map();
+
+      teachingSlots.forEach((entry) => {
+        const key = `${entry.department}-${entry.section}-${entry.subject_name}`;
+        if (!assignmentMap.has(key)) {
+          assignmentMap.set(key, {
+            department: entry.department,
+            section: entry.section,
+            subjectName: entry.subject_name,
+            semester: entry.semester
+          });
+        }
+      });
+
+      const teachingAssignments = Array.from(assignmentMap.values()).map((assignment) => ({
+        ...assignment,
+        students: advisees
+          .filter((student) => student.department === assignment.department && student.section === assignment.section)
+          .map((student) => ({
+            ...student,
+            subjectRecord: student.subjectAttendance.find((item) => item.subjectName === assignment.subjectName) || null
+          }))
+      }));
+      const taughtStudents = Array.from(
+        new Map(
+          teachingAssignments.flatMap((assignment) => assignment.students).map((student) => [student.studentId, student])
+        ).values()
+      );
+
+      document.getElementById("facultyMetrics").innerHTML = [
+        { icon: "fa-users", label: "Assigned Students", value: taughtStudents.length },
+        { icon: "fa-book", label: "Subjects", value: faculty.subjects.length },
+        { icon: "fa-layer-group", label: "Sections", value: new Set(teachingAssignments.map((item) => item.section)).size },
+        { icon: "fa-calendar-days", label: "Classes", value: teachingSlots.length },
+        { icon: "fa-bell", label: "Announcements", value: notices.length }
+      ].slice(0, 4).map((item) => `
+        <div class="metric-card">
+          <i class="fa-solid ${item.icon}"></i>
+          <span class="value">${item.value}</span>
+          <span class="muted">${item.label}</span>
+        </div>
+      `).join("");
+
+      document.getElementById("facultyProfile").innerHTML = `
+        <div class="list-item"><strong>Department</strong><span class="muted">${escapeHtml(faculty.department)}</span></div>
+        <div class="list-item"><strong>Designation</strong><span class="muted">${escapeHtml(faculty.designation)}</span></div>
+        <div class="list-item"><strong>Contact</strong><span class="muted">${escapeHtml(faculty.email)} | ${escapeHtml(faculty.phone)}</span></div>
+        <div class="list-item"><strong>Subjects</strong><span class="muted">${escapeHtml(faculty.subjects.join(", "))}</span></div>
+        <div class="list-item"><strong>Advisor Section</strong><span class="muted">${escapeHtml(faculty.advisorSection || "Not assigned")}</span></div>
+      `;
+
+      const noticeMarkup = notices.map((item) => `
+        <div class="notice-item">
+          <strong>${escapeHtml(item.title)}</strong>
+          <span class="muted">${escapeHtml(item.message)}</span>
+          <div class="helper-text" style="margin-top:8px;">${formatDate(item.date)}</div>
+        </div>
+      `).join("");
+
+      document.getElementById("facultyNotices").innerHTML = noticeMarkup;
+      document.getElementById("facultyAnnouncementList").innerHTML = noticeMarkup;
+
+      document.getElementById("marksControls").innerHTML = teachingAssignments.length ? teachingAssignments.map((assignment) => `
+        <div class="task-item">
+          <strong>${escapeHtml(assignment.subjectName)}</strong>
+          <span class="muted">${escapeHtml(assignment.department)} Section ${escapeHtml(assignment.section)} | Semester ${escapeHtml(assignment.semester)} | ${assignment.students.length} students</span>
+          <div class="btn-row" style="margin-top:12px;">
+            <a class="btn btn-primary" href="${buildFacultyAssessmentUrl({
+              faculty_id: faculty.facultyId,
+              department: assignment.department,
+              section: assignment.section,
+              semester: assignment.semester,
+              subject_name: assignment.subjectName
+            })}" style="text-decoration:none;">Open Assessments</a>
+          </div>
+        </div>
+      `).join("") : `<div class="empty-state">No subject assignments available for assessments.</div>`;
+
+      document.getElementById("facultyTimetable").innerHTML = teachingSlots.length
+        ? buildWeeklyTimetable(teachingSlots, (entry) => {
+            if (!entry) {
+              return `<span class="muted">Free Slot</span>`;
+            }
+
+            return `
+              <a class="calendar-note" href="${buildFacultySessionUrl(entry)}" style="text-align:left; text-decoration:none; display:block;">
+                <strong>${escapeHtml(entry.subject_name)}</strong>
+                <div class="helper-text">${escapeHtml(entry.department)} Section ${escapeHtml(entry.section)}</div>
+                <div class="helper-text">${escapeHtml(entry.room_number)}</div>
+                <div class="helper-text" style="margin-top:6px; color:${Number(entry.attendance_marked) ? "#0f766e" : "#0f6c64"}; font-weight:700;">
+                  ${Number(entry.attendance_marked) ? "Marked" : "Open attendance"}
+                </div>
+              </a>
+            `;
+          })
+        : `<div class="empty-state">No timetable assigned for this faculty member.</div>`;
+    }
+  </script>
+</body>
+</html>
